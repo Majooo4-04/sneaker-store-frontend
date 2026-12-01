@@ -62,13 +62,17 @@ export default function Profile() {
 
 }, []);
 
-  const logout = () => {
+ const logout = async () => {
+  cerrarSesion();
 
-    cerrarSesion();
+  // Borra pedidos, perfil y datos de admin guardados para uso sin internet,
+  // así otra persona en este dispositivo no puede verlos
+  if ('caches' in window) {
+    await caches.delete('api-usuario');
+  }
 
-    navigate("/login");
-
-  };
+  navigate("/login");
+};
 
   const guardarCambios = async () => {
     console.log("FORM:", form);

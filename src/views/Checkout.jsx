@@ -29,11 +29,25 @@ export default function Checkout() {
   const [orderItems, setOrderItems] = useState([]);
 
   const [pedido, setPedido] = useState(null);
+  const [online, setOnline] = useState(navigator.onLine);
+
 
   useEffect(() => {
 
     cargarCarrito();
 
+  }, []);
+
+  // Detecta si hay internet para habilitar o bloquear el pago
+  useEffect(() => {
+    const subir = () => setOnline(true);
+    const bajar = () => setOnline(false);
+    window.addEventListener('online', subir);
+    window.addEventListener('offline', bajar);
+    return () => {
+      window.removeEventListener('online', subir);
+      window.removeEventListener('offline', bajar);
+    };
   }, []);
 
   const cargarCarrito = async () => {
@@ -127,6 +141,16 @@ export default function Checkout() {
   };
 
   const placeOrder = async () => {
+
+    // Respaldo: si se cae el internet justo al dar clic, no se intenta pagar
+    if (!navigator.onLine) {
+      showToast({
+        icon: "✕",
+        title: "Sin conexión",
+        sub: "Necesitas internet para completar la compra"
+      });
+      return;
+    }
 
     try {
 
@@ -299,10 +323,16 @@ export default function Checkout() {
                 🔒 Pago 100% seguro con encriptación SSL
               </div>
 
+              {!online && (
+                <p style={{ color: '#ff6b6b', fontSize: 13, margin: '0 0 8px' }}>
+                  Sin conexión. Necesitas internet para completar la compra.
+                </p>
+              )}
+
               <div className="btn-row">
                 <button onClick={() => { setStep(0); setErrors({}); }} className="btn-secondary">← Volver</button>
-                <button onClick={placeOrder} className="btn-primary flex-1" disabled={placing}>
-                  {placing ? 'Procesando...' : `Pagar ${fmt(total)} →`}
+                <button onClick={placeOrder} className="btn-primary flex-1" disabled={placing || !online}>
+                  {!online ? 'Sin conexión' : placing ? 'Procesando...' : `Pagar ${fmt(total)} →`}
                 </button>
               </div>
             </div>
