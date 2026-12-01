@@ -3,14 +3,15 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // Backend en Render
-const esApi = (url: URL) => url.hostname.includes('onrender.com') && url.pathname.startsWith('/api/');
+// Backend en Render
+const esApi = (url) => url.hostname.includes('onrender.com') && url.pathname.startsWith('/api/');
 
 // Datos públicos: los mismos para cualquier usuario
-const esPublico = (url: URL) =>
+const esPublico = (url) =>
   url.pathname.startsWith('/api/productos') || url.pathname.startsWith('/api/resenas');
 
 // Nunca se guardan: inicio de sesión, registro y tokens
-const esAuth = (url: URL) => url.pathname.startsWith('/api/auth');
+const esAuth = (url) => url.pathname.startsWith('/api/auth');
 
 export default defineConfig({
   plugins: [
