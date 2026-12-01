@@ -37,6 +37,7 @@ import OrdersAdmin from "./admin/OrdersAdmin";
 import UsersAdmin from "./admin/UsersAdmin";
 import Profile from './views/Profile';
 import LighthouseStats from './admin/LighthouseStats';
+import Atencion from "./admin/Atencion";
 function AppContent() {
 
   const location = useLocation();
@@ -113,6 +114,10 @@ function AppContent() {
           <Route
             path="lighthouse"
             element={<LighthouseStats />}
+          />
+          <Route
+            path="atencion"
+            element={<Atencion />}
           />
 
         </Route>

@@ -8,7 +8,8 @@ import {
   ShoppingCart,
   Users,
   LogOut,
-  Gauge
+  Gauge,
+  MessageSquare
 } from "lucide-react";
 
 import { cerrarSesion as cerrarSesionService } from "../services/authService";
@@ -63,7 +64,12 @@ link:"/admin/users"
   name:"Estadísticas de Lighthouse",
   icon:<Gauge size={20}/>,
   link:"/admin/lighthouse"
-}
+},
+{
+  name:"Atención",
+  icon:<MessageSquare size={20}/>,
+  link:"/admin/atencion"
+},
 
 ];
 
