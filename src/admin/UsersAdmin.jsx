@@ -13,6 +13,13 @@ import {
     eliminarUsuario
 } from "../services/usuarioService";
 
+import { ejecutarOEncolar, aplicarPendientes } from "../services/colaOffline";
+import { esErrorDeRed } from "../services/offlineSoporte";
+import { showToast } from "../components/ToastProvider";
+
+const avisarPendiente = () =>
+    showToast({ icon: "⏳", title: "Sin conexión", sub: "El cambio se enviará cuando vuelva internet" });
+
 
 const emptyForm = {
     nombre: "",
@@ -43,13 +50,22 @@ export default function UsersAdmin() {
 
     useEffect(() => {
         cargarUsuarios();
+
+        // Al sincronizar la cola, recarga con los datos reales del servidor
+        const recargar = () => cargarUsuarios();
+        window.addEventListener("cola-sincronizada", recargar);
+        return () => window.removeEventListener("cola-sincronizada", recargar);
     }, []);
+
+    // Vuelve a pintar la lista con los cambios pendientes encima
+    const refrescarPendientes = () =>
+        setUsers((us) => aplicarPendientes(us, "usuario", "id_usuario"));
 
     const cargarUsuarios = async () => {
         try {
             setCargando(true);
             const data = await obtenerUsuarios();
-            setUsers(data);
+            setUsers(aplicarPendientes(data, "usuario", "id_usuario"));
         } catch (err) {
             setError(err.response?.data?.mensaje || "Error al cargar usuarios");
         } finally {
@@ -95,29 +111,69 @@ export default function UsersAdmin() {
         if (!formData.nombre.trim() || !formData.correo.trim()) return;
         if (!editingUserId && !formData.password.trim()) return;
 
+        // Crear requiere internet: la contraseña nunca se guarda en el dispositivo
+        if (!editingUserId && !navigator.onLine) {
+            setError("Para crear un administrador necesitas internet.");
+            return;
+        }
+
         try {
             setGuardando(true);
 
             if (editingUserId) {
                 const { password, ...datosSinPassword } = formData;
-                await actualizarUsuario(editingUserId, datosSinPassword);
+                const r = await ejecutarOEncolar(
+                    () => actualizarUsuario(editingUserId, datosSinPassword),
+                    {
+                        metodo: "put",
+                        url: `/usuarios/${editingUserId}`,
+                        datos: datosSinPassword,
+                        entidad: "usuario",
+                        idEntidad: editingUserId,
+                        parche: datosSinPassword,
+                        descripcion: `Editar a ${datosSinPassword.nombre}`
+                    }
+                );
+                setIsFormOpen(false);
+                if (r === "encolado") {
+                    refrescarPendientes();
+                    avisarPendiente();
+                    return;
+                }
             } else {
                 await crearUsuario(formData);
+                setIsFormOpen(false);
             }
 
-            setIsFormOpen(false);
             await cargarUsuarios();
         } catch (err) {
-            setError(err.response?.data?.mensaje || "Error al guardar usuario");
+            setError(
+                esErrorDeRed(err)
+                    ? "Para crear un administrador necesitas internet."
+                    : err.response?.data?.mensaje || "Error al guardar usuario"
+            );
         } finally {
             setGuardando(false);
         }
     };
 
     // --- TOGGLE SWITCH (ACTIVO / INACTIVO) ---
-    const handleToggleStatus = async (id) => {
+    const handleToggleStatus = async (user) => {
+        const id = user.id_usuario;
         try {
-            await cambiarEstado(id);
+            const r = await ejecutarOEncolar(() => cambiarEstado(id), {
+                metodo: "patch",
+                url: `/usuarios/${id}/estado`,
+                entidad: "usuario",
+                idEntidad: id,
+                parche: { activo: !user.activo },
+                descripcion: `${user.activo ? "Desactivar" : "Activar"} a ${user.nombre}`
+            });
+            if (r === "encolado") {
+                refrescarPendientes();
+                avisarPendiente();
+                return;
+            }
             await cargarUsuarios();
         } catch (err) {
             setError(err.response?.data?.mensaje || "Error al cambiar estado");
@@ -132,10 +188,23 @@ export default function UsersAdmin() {
 
     const handleConfirmDelete = async () => {
         if (!userToDelete) return;
+        const id = userToDelete.id_usuario;
         try {
-            await eliminarUsuario(userToDelete.id_usuario);
+            const r = await ejecutarOEncolar(() => eliminarUsuario(id), {
+                metodo: "delete",
+                url: `/usuarios/${id}`,
+                entidad: "usuario",
+                idEntidad: id,
+                parche: { activo: false },
+                descripcion: `Eliminar a ${userToDelete.nombre}`
+            });
             setUserToDelete(null);
             setIsConfirmOpen(false);
+            if (r === "encolado") {
+                refrescarPendientes();
+                avisarPendiente();
+                return;
+            }
             await cargarUsuarios();
         } catch (err) {
             setError(err.response?.data?.mensaje || "Error al eliminar usuario");
@@ -198,13 +267,19 @@ export default function UsersAdmin() {
                             {user.rol === "ADMIN" ? "Administrador" : "Cliente"}
                         </span>
 
+                        {user._pendiente && (
+                            <span style={{ fontSize: 12, color: "#C8431F" }}>
+                                ⏳ Pendiente de sincronizar
+                            </span>
+                        )}
+
                         {/* SWITCH ACTIVO / INACTIVO */}
                         <div className="status-switch-container">
                             <label className="switch">
                                 <input
                                     type="checkbox"
                                     checked={user.activo}
-                                    onChange={() => handleToggleStatus(user.id_usuario)}
+                                    onChange={() => handleToggleStatus(user)}
                                 />
                                 <span className="slider round"></span>
                             </label>

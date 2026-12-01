@@ -6,6 +6,7 @@ import {
 import {
   guardarLista, leerLista, guardarMensajes, leerMensajes,
   encolarMensaje, pendientesDe, vaciarCola, esErrorDeRed,
+  encolarCambio, aplicarCambios, vaciarCambios,
 } from '../services/offlineSoporte';
 
 const TIPOS = {
@@ -54,6 +55,7 @@ export default function Atencion() {
 
   const chatRef = useRef(null);
   const cuenta = useRef(0);
+  const adminsRef = useRef([]); // para mostrar el nombre del agente en cambios pendientes
 
   const avisar = (ok, titulo, sub = '') => {
     setAviso({ ok, titulo, sub });
@@ -67,7 +69,7 @@ export default function Atencion() {
   };
 
   useEffect(() => {
-    obtenerAdmins().then(setAdmins).catch(() => {});
+    obtenerAdmins().then((a) => { adminsRef.current = a; setAdmins(a); }).catch(() => {});
   }, []);
 
   // Vista previa de la foto elegida (se libera al cambiarla)
@@ -83,12 +85,12 @@ export default function Atencion() {
   const cargarLista = useCallback(async () => {
     try {
       const lista = await listarReportes({ estado: filtro, mios: soloMios });
-      setReportes(lista);
       if (!filtro && !soloMios) guardarLista(lista); // solo se guarda la lista completa
+      setReportes(aplicarCambios(lista, adminsRef.current)); // cambios pendientes encima
       setError('');
     } catch (e) {
       if (esErrorDeRed(e)) {
-        const guardada = leerLista();
+        const guardada = aplicarCambios(leerLista(), adminsRef.current);
         setReportes(guardada.filter((r) => !filtro || r.estado === filtro));
         setError('');
       } else {
@@ -142,6 +144,14 @@ export default function Atencion() {
   useEffect(() => {
     const intentar = async () => {
       if (!navigator.onLine) return;
+
+      // Primero los cambios de estado/prioridad/asignación
+      const c = await vaciarCambios(actualizarReporte);
+      if (c > 0) {
+        avisar(true, `${c} cambio(s) enviado(s)`, 'Se sincronizaron los pendientes');
+        cargarLista();
+      }
+
       const n = await vaciarCola(enviarMensaje);
       if (n > 0) {
         avisar(true, `${n} mensaje(s) enviado(s)`, 'Se enviaron los pendientes');
@@ -173,7 +183,7 @@ export default function Atencion() {
       window.removeEventListener('offline', bajar);
       clearInterval(t);
     };
-  }, [selId]);
+  }, [selId, cargarLista]);
 
   const sel = reportes.find((r) => r.id === selId) || null;
   const cuentas = mensajes.reduce((acc, m) => {
@@ -202,7 +212,14 @@ export default function Atencion() {
       setReportes((rs) => rs.map((r) => (r.id === act.id ? act : r)));
       avisar(true, titulo, act.folio);
     } catch (e) {
-      falla(e);
+      if (esErrorDeRed(e)) {
+        // Sin internet: el cambio se ve al instante y se envía solo al volver la conexión
+        encolarCambio(selId, cambios);
+        setReportes((rs) => aplicarCambios(rs, admins));
+        avisar(true, 'Sin conexión', 'El cambio se enviará cuando vuelva internet');
+      } else {
+        falla(e);
+      }
     }
   };
 
@@ -283,7 +300,7 @@ export default function Atencion() {
 
       {!online && (
         <div style={s.offline}>
-          Sin conexión: estás viendo los reportes guardados. Los mensajes se enviarán cuando vuelva internet.
+          Sin conexión: estás viendo los reportes guardados. Los mensajes y cambios se enviarán cuando vuelva internet.
         </div>
       )}
 
@@ -328,6 +345,9 @@ export default function Atencion() {
                   Prioridad {textoPrioridad(r.prioridad)}
                   {r.agente ? ` · Atiende: ${r.agente.nombre}` : ' · Sin asignar'}
                 </div>
+                {r._pendiente && (
+                  <div style={{ ...s.cardMeta, color: '#F0E040' }}>⏳ Cambio pendiente de enviar</div>
+                )}
               </div>
             ))}
           </div>

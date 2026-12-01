@@ -1,5 +1,3 @@
-
-
 import React from 'react';
 import {
   BrowserRouter as Router,
@@ -9,6 +7,7 @@ import {
 } from "react-router-dom";
 
 import { ToastProvider } from './components/ToastProvider';
+import SincronizadorOffline from './components/SincronizadorOffline';
 
 import Navbar from './components/Navbar';
 
@@ -160,6 +159,9 @@ function App() {
     <Router>
 
       <ToastProvider>
+
+        {/* Envía los cambios guardados sin internet cuando vuelve la conexión */}
+        <SincronizadorOffline />
 
         <AppContent />
 

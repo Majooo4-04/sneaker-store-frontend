@@ -6,6 +6,8 @@ import {
     ajustarStock,
     obtenerHistorialProducto
 } from "../services/inventarioService";
+import { ejecutarOEncolar, aplicarPendientes } from "../services/colaOffline";
+import { showToast } from "../components/ToastProvider";
 
 export default function Inventory() {
 
@@ -28,13 +30,18 @@ export default function Inventory() {
 
     useEffect(() => {
         cargarInventario();
+
+        // Al sincronizar la cola, recarga con los datos reales del servidor
+        const recargar = () => cargarInventario();
+        window.addEventListener("cola-sincronizada", recargar);
+        return () => window.removeEventListener("cola-sincronizada", recargar);
     }, []);
 
     const cargarInventario = async () => {
         try {
             setCargando(true);
             const data = await obtenerInventario();
-            setInventario(data.inventario);
+            setInventario(aplicarPendientes(data.inventario, "inventario", "id_producto"));
             setResumen(data.resumen);
         } catch (err) {
             setError(err.response?.data?.mensaje || "Error al cargar inventario");
@@ -55,10 +62,33 @@ export default function Inventory() {
         const cantidadNum = parseInt(cantidad, 10);
         if (!cantidadNum || cantidadNum <= 0) return;
 
+        const { id_producto, nombre, stock } = productoSeleccionado;
+        const nuevoStock = tipo === "entrada" ? stock + cantidadNum : stock - cantidadNum;
+        if (nuevoStock < 0) {
+            setError(`No hay suficiente stock de ${nombre} para esa salida.`);
+            return;
+        }
+
         try {
             setGuardando(true);
-            await ajustarStock(productoSeleccionado.id_producto, tipo, cantidadNum);
+            const r = await ejecutarOEncolar(
+                () => ajustarStock(id_producto, tipo, cantidadNum),
+                {
+                    metodo: "patch",
+                    url: `/inventario/${id_producto}/stock`,
+                    datos: { tipo, cantidad: cantidadNum },
+                    entidad: "inventario",
+                    idEntidad: id_producto,
+                    parche: { stock: nuevoStock },
+                    descripcion: `${tipo === "entrada" ? "Entrada" : "Salida"} de ${cantidadNum} en ${nombre}`
+                }
+            );
             setIsModalOpen(false);
+            if (r === "encolado") {
+                setInventario((inv) => aplicarPendientes(inv, "inventario", "id_producto"));
+                showToast({ icon: "⏳", title: "Sin conexión", sub: "El ajuste se enviará cuando vuelva internet" });
+                return;
+            }
             await cargarInventario();
         } catch (err) {
             setError(err.response?.data?.mensaje || "Error al ajustar stock");
@@ -124,6 +154,12 @@ export default function Inventory() {
                         >
                             {item.status}
                         </span>
+
+                        {item._pendiente && (
+                            <p style={{ fontSize: 12, color: "#C8431F", margin: "6px 0 0" }}>
+                                ⏳ Ajuste pendiente de sincronizar
+                            </p>
+                        )}
 
                         <div className="inventory-actions">
                             <button

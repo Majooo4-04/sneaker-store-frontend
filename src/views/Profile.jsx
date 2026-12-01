@@ -5,6 +5,8 @@ import {
   cerrarSesion,
   actualizarPerfil
 } from "../services/authService";
+import { limpiarColaOffline } from "../services/colaOffline";
+import { limpiarCacheSoporte } from "../services/offlineSoporte";
 
 export default function Profile() {
 
@@ -62,17 +64,21 @@ export default function Profile() {
 
 }, []);
 
- const logout = async () => {
-  cerrarSesion();
+  const logout = async () => {
+    cerrarSesion();
 
-  // Borra pedidos, perfil y datos de admin guardados para uso sin internet,
-  // así otra persona en este dispositivo no puede verlos
-  if ('caches' in window) {
-    await caches.delete('api-usuario');
-  }
+    // Borra los cambios pendientes y los reportes/mensajes guardados de esta cuenta
+    limpiarColaOffline();
+    limpiarCacheSoporte();
 
-  navigate("/login");
-};
+    // Borra pedidos, perfil y datos de admin guardados para uso sin internet,
+    // así otra persona en este dispositivo no puede verlos
+    if ('caches' in window) {
+      await caches.delete('api-usuario');
+    }
+
+    navigate("/login");
+  };
 
   const guardarCambios = async () => {
     console.log("FORM:", form);
